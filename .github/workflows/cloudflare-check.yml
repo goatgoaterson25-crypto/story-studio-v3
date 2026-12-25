@@ -1,0 +1,52 @@
+name: Check Cloudflare Account
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check existing Cloudflare credentials
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          python3 - <<'PY'
+          import os, re, json, urllib.request, urllib.error
+
+          token = os.environ.get("CF_TOKEN", "")
+          account = os.environ.get("CF_ACCOUNT", "")
+
+          print("Token present:", bool(token))
+          print("Account ID format valid:",
+                bool(re.fullmatch(r"[a-fA-F0-9]{32}", account)))
+
+          def check(label, path):
+              req = urllib.request.Request(
+                  "https://api.cloudflare.com/client/v4/" + path,
+                  headers={"Authorization": "Bearer " + token}
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      data = json.load(r)
+              except urllib.error.HTTPError as e:
+                  try:
+                      data = json.loads(e.read())
+                  except Exception:
+                      data = {}
+                  print(label, "HTTP", e.code)
+              except Exception:
+                  print(label, "Connection failed")
+                  return
+
+              print(label, "success:", data.get("success"))
+              for err in data.get("errors", []):
+                  print("Error code:", err.get("code"))
+
+          if token:
+              check("Token verification", "user/tokens/verify")
+          if token and re.fullmatch(r"[a-fA-F0-9]{32}", account):
+              check("Worker account access",
+                    f"accounts/{account}/workers/scripts")
+          PY
