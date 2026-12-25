@@ -1,0 +1,44 @@
+name: Build Story Studio Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - name: Create Capacitor shell
+        run: |
+          mkdir -p www
+          echo '<html><body>Story Studio</body></html>' > www/index.html
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          cat > capacitor.config.json <<'JSON'
+          {
+            "appId":"com.story.studio.v3",
+            "appName":"Story Studio V3",
+            "webDir":"www",
+            "server":{
+              "url":"https://story-studio-v3.goatgoaterson25.workers.dev",
+              "cleartext":false
+            }
+          }
+          JSON
+          npx cap add android
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Story-Studio-V3-Android
+          path: android/app/build/outputs/apk/debug/*.apk
