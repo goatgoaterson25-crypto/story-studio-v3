@@ -1,0 +1,32 @@
+name: Cloudflare Account Discovery
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Find Cloudflare account
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -e
+          test -n "$CF_TOKEN" || { echo "Cloudflare token secret is missing"; exit 1; }
+
+          RESPONSE=$(curl -fsS \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            -H "Content-Type: application/json" \
+            "https://api.cloudflare.com/client/v4/accounts")
+
+          echo "$RESPONSE" | jq -e '.success == true' >/dev/null || {
+            echo "Cloudflare API did not authorize account listing:"
+            echo "$RESPONSE" | jq '.errors'
+            exit 1
+          }
+
+          echo "===== CLOUDFLARE ACCOUNTS ====="
+          echo "$RESPONSE" | jq -r '.result[] | "Account name: \(.name)\nAccount ID: \(.id)\n"'
