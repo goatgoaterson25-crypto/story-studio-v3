@@ -1,0 +1,33 @@
+name: Cloudflare Live URL
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lookup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retrieve Worker URL
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -e
+          RESPONSE=$(curl -fsS \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/subdomain")
+
+          echo "$RESPONSE" | jq -e '.success == true' >/dev/null
+          SUBDOMAIN=$(echo "$RESPONSE" | jq -r '.result.subdomain // empty')
+          ENABLED=$(echo "$RESPONSE" | jq -r '.result.enabled // false')
+
+          echo "Workers.dev enabled: $ENABLED"
+          if [ -n "$SUBDOMAIN" ]; then
+            echo "LIVE_WORKER_URL=https://story-studio-v3.$SUBDOMAIN.workers.dev"
+          else
+            echo "No workers.dev subdomain returned."
+            echo "$RESPONSE" | jq '.errors'
+          fi
